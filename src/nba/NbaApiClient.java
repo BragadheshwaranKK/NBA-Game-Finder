@@ -30,6 +30,10 @@ public final class NbaApiClient {
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     }
 
+    boolean hasKey() {
+        return !key.isEmpty();
+    }
+
     private record ApiTeam(String team_id) {}
     private record StandingRow(ApiTeam team, Integer wins, Integer losses) {}
     private record GameRow(String game_id, String start_time, String status,
