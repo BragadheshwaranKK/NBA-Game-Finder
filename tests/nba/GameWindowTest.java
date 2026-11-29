@@ -5,6 +5,7 @@ import org.junit.jupiter.api.*;
 import javax.swing.*;
 import java.awt.*;
 import java.net.*;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GameWindowTest {
+    @org.junit.jupiter.api.io.TempDir Path directory;
     final AtomicInteger requests = new AtomicInteger();
     final AtomicBoolean failSchedule = new AtomicBoolean();
     final AtomicBoolean failStandings = new AtomicBoolean();
@@ -53,7 +55,9 @@ class GameWindowTest {
     void open(Set<Team> favorites) throws Exception {
         URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/");
         edt(() -> {
-            window = new GameWindow(favorites, new NbaApiClient(base, "fixture-key"), sunday);
+            AppSettings settings = new AppSettings(favorites, GameRecommender.DEFAULT_THRESHOLD, false);
+            window = new GameWindow(settings, new PreferencesFile(directory.resolve("prefs.properties")),
+                    new NbaApiClient(base, "fixture-key"), sunday);
             window.open();
             return null;
         });
@@ -103,6 +107,25 @@ class GameWindowTest {
         await(() -> table().getRowCount() == 1);
         assertEquals("Both teams are favorites", edt(() -> table().getValueAt(0, 3)));
         assertEquals("Boston Celtics (record unavailable)", edt(() -> table().getValueAt(0, 1)));
+    }
+
+    @Test void reopensWithSavedFilters() throws Exception {
+        open(Set.of(Team.LAL));
+        await(() -> table().getRowCount() == 1);
+        edt(() -> { components(window, JSpinner.class).get(0).setValue(4); return null; });
+        click("Show all games involving my teams");
+        edt(() -> { window.dispose(); return null; });
+        var prefs = new PreferencesFile(directory.resolve("prefs.properties"));
+        URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/");
+        edt(() -> {
+            window = new GameWindow(prefs.load(), prefs, new NbaApiClient(base, "fixture-key"), sunday);
+            window.open();
+            return null;
+        });
+        await(() -> table().getRowCount() == 1);
+        assertEquals("Show all favorite-team games", edt(() -> table().getValueAt(0, 3)));
+        assertEquals(4, edt(() -> components(window, JSpinner.class).get(0).getValue()));
+        assertTrue(edt(() -> visibleLabel("1 favorite")));
     }
 
     void click(String text) throws Exception {
