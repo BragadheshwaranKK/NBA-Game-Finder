@@ -1,6 +1,8 @@
 package nba;
 
 import javax.swing.JFrame;
+import javax.swing.JLabel;
+import java.util.Set;
 import javax.swing.SwingUtilities;
 
 public class Main {
@@ -10,7 +12,13 @@ public class Main {
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.setSize(780, 540);
             frame.setLocationRelativeTo(null);
-            frame.setVisible(true);
+            var picked = TeamPicker.choose(null, Set.of());
+            if (picked.isPresent()) {
+                frame.add(new JLabel("Favorite teams: " + picked.get().size()));
+                frame.setVisible(true);
+            } else {
+                frame.dispose();
+            }
         });
     }
 }
