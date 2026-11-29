@@ -4,6 +4,9 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
@@ -63,5 +66,31 @@ class NbaApiClientTest {
     @Test void treatsMalformedPayloadAsAnError() {
         respond("basketballstandings", 200, "<unavailable>");
         assertThrows(IOException.class, client::standings);
+    }
+
+    @Test void readsUtcTipoffAndSkipsClosedOrUndecidedMatchups() throws Exception {
+        respond("basketballgames", 200, """
+                [{"game_id":"lakers-at-boston","start_time":"2026-12-01T01:00:00Z","status":"scheduled",
+                  "away_team":{"team_id":"nba-lal"},"home_team":{"team_id":"nba-bos"}},
+                 {"status":"postponed"},
+                 {"game_id":"cup-slot","status":"scheduled","start_time":"2026-12-01T02:00:00Z",
+                  "away_team":{"team_id":"nba-tbd"},"home_team":{"team_id":"nba-nyk"}}]
+                """);
+        LocalDate day = LocalDate.of(2026, 11, 30);
+        assertEquals(List.of(new Game("lakers-at-boston", Instant.parse("2026-12-01T01:00:00Z"),
+                Team.LAL, Team.BOS)), client.schedule(day, day));
+        assertEquals("league=nba&date=2026-11-30&status=scheduled", query.get());
+    }
+
+    @Test void handlesEmptyDayAndBadTime() throws Exception {
+        LocalDate day = LocalDate.of(2026, 11, 30);
+        respond("basketballgames", 200, "[]");
+        assertTrue(client.schedule(day, day).isEmpty());
+        server.removeContext("/v1/basketballgames");
+        respond("basketballgames", 200, """
+                [{"game_id":"x","status":"scheduled","start_time":"bad",
+                "away_team":{"team_id":"nba-bos"},"home_team":{"team_id":"nba-lal"}}]
+                """);
+        assertThrows(IOException.class, () -> client.schedule(day, day));
     }
 }

@@ -6,6 +6,11 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.http.*;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -27,6 +32,39 @@ public final class NbaApiClient {
 
     private record ApiTeam(String team_id) {}
     private record StandingRow(ApiTeam team, Integer wins, Integer losses) {}
+    private record GameRow(String game_id, String start_time, String status,
+                           ApiTeam away_team, ApiTeam home_team) {}
+
+    public List<Game> schedule(LocalDate firstDay, LocalDate lastDay) throws IOException, InterruptedException {
+        List<Game> games = new ArrayList<>();
+        for (LocalDate day = firstDay; !day.isAfter(lastDay); day = day.plusDays(1)) {
+            // A single NBA day fits within the free plan's 50-game page.
+            GameRow[] rows = get("basketballgames?league=nba&date=" + day + "&status=scheduled", GameRow[].class);
+            for (GameRow row : rows) {
+                if (row == null || row.status() == null) {
+                    throw new IOException("The schedule response is missing a game status. Please retry.");
+                }
+                if (!"scheduled".equals(row.status())) {
+                    continue;
+                }
+                if (row.game_id() == null || row.game_id().isBlank() || row.away_team() == null
+                        || row.home_team() == null || row.start_time() == null) {
+                    throw new IOException("The schedule contains an incomplete matchup. Please retry.");
+                }
+                var away = Team.fromId(row.away_team().team_id());
+                var home = Team.fromId(row.home_team().team_id());
+                // The league can list a cup or playoff slot before both opponents are known.
+                if (away.isPresent() && home.isPresent()) {
+                    try {
+                        games.add(new Game(row.game_id(), Instant.parse(row.start_time()), away.get(), home.get()));
+                    } catch (DateTimeParseException e) {
+                        throw new IOException("API Ninjas returned an invalid tipoff time. Please retry.", e);
+                    }
+                }
+            }
+        }
+        return games;
+    }
 
     public Map<Team, Standing> standings() throws IOException, InterruptedException {
         StandingRow[] rows = get("basketballstandings?league=nba", StandingRow[].class);
