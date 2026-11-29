@@ -6,6 +6,7 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -19,6 +20,7 @@ class GameWindow extends JFrame {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.US);
     private static final DateTimeFormatter TIPOFF = DateTimeFormatter.ofPattern("EEE MMM d, h:mm a", Locale.US);
     private final Clock clock;
+    private final PreferencesFile preferences;
     private final JLabel weekLabel = new JLabel();
     private final JLabel favoritesLabel = new JLabel();
     private final JLabel status = new JLabel(" ");
@@ -43,10 +45,14 @@ class GameWindow extends JFrame {
     private SwingWorker<WeekData, Void> worker;
     private WeekData data;
 
-    GameWindow(Set<Team> favorites, NbaApiClient client, Clock clock) {
+    GameWindow(AppSettings settings, PreferencesFile preferences, NbaApiClient client, Clock clock) {
         super("NBA Game Finder");
         this.clock = clock.withZone(GameRecommender.GAME_ZONE);
-        this.favorites = Set.copyOf(favorites);
+        this.favorites = settings.favorites();
+        this.preferences = preferences;
+        threshold.setValue(settings.threshold());
+        threshold.setEnabled(!settings.showAll());
+        showAll.setSelected(settings.showAll());
         this.client = client;
         currentMonday = GameRecommender.mondayOf(LocalDate.now(this.clock));
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
@@ -139,6 +145,7 @@ class GameWindow extends JFrame {
     private void filtersChanged() {
         threshold.setEnabled(!showAll.isSelected());
         if (data != null) renderGames();
+        saveSettings();
     }
 
     void open() {
@@ -154,9 +161,19 @@ class GameWindow extends JFrame {
         var selection = TeamPicker.choose(this, favorites);
         if (selection.isEmpty()) return false;
         favorites = Set.copyOf(selection.get());
+        saveSettings();
         updateFavoriteLabel();
         if (data != null) renderGames();
         return true;
+    }
+
+    private void saveSettings() {
+        try {
+            preferences.save(new AppSettings(favorites, (Integer) threshold.getValue(), showAll.isSelected()));
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "Preferences could not be saved. Your changes apply for this session.",
+                    "Preferences", JOptionPane.WARNING_MESSAGE);
+        }
     }
 
     private void updateFavoriteLabel() {
