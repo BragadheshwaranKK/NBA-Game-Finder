@@ -1,0 +1,136 @@
+package nba;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.*;
+import javax.swing.*;
+import java.awt.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.time.*;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class GameWindowTest {
+    final AtomicInteger requests = new AtomicInteger();
+    final AtomicBoolean failSchedule = new AtomicBoolean();
+    final AtomicBoolean failStandings = new AtomicBoolean();
+    final Clock sunday = Clock.fixed(Instant.parse("2026-12-27T17:00:00Z"), ZoneOffset.UTC);
+    HttpServer server;
+    GameWindow window;
+
+    @BeforeEach void start() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Desktop integration test requires a display");
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/", exchange -> {
+            requests.incrementAndGet();
+            boolean standings = exchange.getRequestURI().getPath().endsWith("standings");
+            String response = standings ? """
+                    [{"team":{"team_id":"nba-bos"},"wins":6,"losses":4},
+                     {"team":{"team_id":"nba-lal"},"wins":5,"losses":5}]
+                    """ : "[]";
+            if (!standings && exchange.getRequestURI().getQuery().contains("date=2026-12-27")) {
+                response = """
+                    [{"game_id":"fixture","start_time":"2026-12-27T21:00:00Z","status":"scheduled",
+                      "away_team":{"team_id":"nba-bos"},"home_team":{"team_id":"nba-lal"}}]
+                    """;
+            }
+            byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
+            boolean failure = standings ? failStandings.get() : failSchedule.get();
+            exchange.sendResponseHeaders(failure ? 503 : 200, bytes.length);
+            try (var out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+    }
+
+    void open(Set<Team> favorites) throws Exception {
+        URI base = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/");
+        edt(() -> {
+            window = new GameWindow(favorites, new NbaApiClient(base, "fixture-key"), sunday);
+            window.open();
+            return null;
+        });
+    }
+
+    @AfterEach void close() throws Exception {
+        if (window != null) edt(() -> { window.dispose(); return null; });
+        if (server != null) server.stop(0);
+    }
+
+    @Test void showsTipoffRecordsReasonAndNextWeekEmptyState() throws Exception {
+        open(Set.of(Team.BOS));
+        await(() -> table().getRowCount() == 1);
+        assertEquals("Sun Dec 27, 4:00 PM", edt(() -> table().getValueAt(0, 0)));
+        assertEquals("Boston Celtics (6–4)", edt(() -> table().getValueAt(0, 1)));
+        assertEquals("10.0 percentage points apart", edt(() -> table().getValueAt(0, 3)));
+        click("Next week");
+        await(() -> visibleLabel("No upcoming NBA games this week."));
+        click("Previous week");
+        await(() -> table().getRowCount() == 1);
+    }
+
+    @Test void recoversFromOutageViaRetry() throws Exception {
+        failSchedule.set(true);
+        open(Set.of(Team.BOS));
+        await(() -> visibleLabel("API Ninjas returned HTTP 503. Please retry."));
+        failSchedule.set(false);
+        click("Retry");
+        await(() -> table().getRowCount() == 1);
+    }
+
+    @Test void bothFavoritesSurviveUnavailableStandings() throws Exception {
+        failStandings.set(true);
+        open(Set.of(Team.BOS, Team.LAL));
+        await(() -> table().getRowCount() == 1);
+        assertEquals("Both teams are favorites", edt(() -> table().getValueAt(0, 3)));
+        assertEquals("Boston Celtics (record unavailable)", edt(() -> table().getValueAt(0, 1)));
+    }
+
+    void click(String text) throws Exception {
+        edt(() -> {
+            components(window, AbstractButton.class).stream().filter(b -> text.equals(b.getText()))
+                    .findFirst().orElseThrow().doClick();
+            return null;
+        });
+    }
+
+    JTable table() {
+        return components(window, JTable.class).get(0);
+    }
+
+    boolean visibleLabel(String text) {
+        return components(window, JLabel.class).stream().anyMatch(label ->
+                text.equals(label.getText()) && label.isShowing());
+    }
+
+    static <T extends Component> List<T> components(Container parent, Class<T> type) {
+        var found = new java.util.ArrayList<T>();
+        for (Component child : parent.getComponents()) {
+            if (type.isInstance(child)) found.add(type.cast(child));
+            if (child instanceof Container container) found.addAll(components(container, type));
+        }
+        return found;
+    }
+
+    static <T> T edt(Callable<T> action) throws Exception {
+        FutureTask<T> task = new FutureTask<>(action);
+        SwingUtilities.invokeAndWait(task);
+        return task.get();
+    }
+
+    static void await(Callable<Boolean> condition) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime() < deadline) {
+            if (edt(condition)) return;
+            Thread.sleep(20);
+        }
+        fail("Timed out waiting for the expected Swing state");
+    }
+}

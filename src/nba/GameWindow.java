@@ -1,0 +1,237 @@
+package nba;
+
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
+
+class GameWindow extends JFrame {
+    private static final int LAST_WEEK = 4;
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.US);
+    private static final DateTimeFormatter TIPOFF = DateTimeFormatter.ofPattern("EEE MMM d, h:mm a", Locale.US);
+    private final Clock clock;
+    private final JLabel weekLabel = new JLabel();
+    private final JLabel favoritesLabel = new JLabel();
+    private final JLabel status = new JLabel(" ");
+    private final JButton previous = new JButton("Previous week");
+    private final JButton next = new JButton("Next week");
+    private final JButton refresh = new JButton("Refresh");
+    private final JLabel message = new JLabel("", SwingConstants.CENTER);
+    private final DefaultTableModel rows = new DefaultTableModel(
+            new String[]{"Tipoff (Eastern)", "Away team (W–L)", "Home team (W–L)", "Recommendation"}, 0) {
+        @Override public boolean isCellEditable(int row, int column) { return false; }
+    };
+    private final CardLayout cards = new CardLayout();
+    private final JPanel results = new JPanel(cards);
+    private final JPanel controls = new JPanel();
+    private LocalDate currentMonday;
+    private int weekOffset;
+    private Set<Team> favorites;
+    private NbaApiClient client;
+    private SwingWorker<WeekData, Void> worker;
+    private WeekData data;
+
+    GameWindow(Set<Team> favorites, NbaApiClient client, Clock clock) {
+        super("NBA Game Finder");
+        this.clock = clock.withZone(GameRecommender.GAME_ZONE);
+        this.favorites = Set.copyOf(favorites);
+        this.client = client;
+        currentMonday = GameRecommender.mondayOf(LocalDate.now(this.clock));
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        JPanel page = new JPanel(new BorderLayout(0, 12));
+        page.setBorder(new EmptyBorder(16, 18, 12, 18));
+        setContentPane(page);
+        controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
+        controls.add(header());
+        controls.add(weekNavigation());
+        page.add(controls, BorderLayout.NORTH);
+
+        JTable table = new JTable(rows);
+        table.setRowHeight(34);
+        table.setFillsViewportHeight(true);
+        table.getTableHeader().setReorderingAllowed(false);
+        table.setShowVerticalLines(false);
+        table.getColumnModel().getColumn(3).setPreferredWidth(140);
+        results.add(new JScrollPane(table), "table");
+        results.add(message, "message");
+        page.add(results, BorderLayout.CENTER);
+        JPanel footer = new JPanel(new BorderLayout(10, 0));
+        footer.add(status, BorderLayout.CENTER);
+        refresh.addActionListener(event -> reload());
+        footer.add(refresh, BorderLayout.EAST);
+        page.add(footer, BorderLayout.SOUTH);
+        setSize(990, 560);
+        setMinimumSize(new Dimension(780, 420));
+        setLocationRelativeTo(null);
+
+        Timer minute = new Timer(60_000, event -> {
+            if (!GameRecommender.mondayOf(LocalDate.now(this.clock)).equals(currentMonday)) {
+                reload();
+            } else if (data != null) {
+                renderGames();
+            }
+        });
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowOpened(WindowEvent event) { minute.start(); }
+            @Override public void windowClosed(WindowEvent event) {
+                minute.stop();
+                if (worker != null) worker.cancel(true);
+            }
+        });
+    }
+
+    private JPanel header() {
+        JPanel row = new JPanel(new BorderLayout(12, 0));
+        JLabel title = new JLabel("NBA Game Finder");
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 28f));
+        row.add(title, BorderLayout.WEST);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JButton edit = new JButton("Edit teams");
+        edit.addActionListener(event -> editTeams());
+        JButton key = new JButton("API key…");
+        key.addActionListener(event -> enterKey());
+        actions.add(favoritesLabel);
+        actions.add(edit);
+        actions.add(key);
+        row.add(actions, BorderLayout.EAST);
+        return row;
+    }
+
+    private JPanel weekNavigation() {
+        JPanel row = new JPanel(new BorderLayout());
+        weekLabel.setFont(weekLabel.getFont().deriveFont(Font.BOLD, 18f));
+        row.add(weekLabel, BorderLayout.WEST);
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        previous.addActionListener(event -> moveWeek(-1));
+        next.addActionListener(event -> moveWeek(1));
+        buttons.add(previous);
+        buttons.add(next);
+        row.add(buttons, BorderLayout.EAST);
+        return row;
+    }
+
+    void open() {
+        setVisible(true);
+        if (favorites.isEmpty() && !editTeams()) {
+            dispose();
+            return;
+        }
+        reload();
+    }
+
+    private boolean editTeams() {
+        var selection = TeamPicker.choose(this, favorites);
+        if (selection.isEmpty()) return false;
+        favorites = Set.copyOf(selection.get());
+        updateFavoriteLabel();
+        if (data != null) renderGames();
+        return true;
+    }
+
+    private void updateFavoriteLabel() {
+        favoritesLabel.setText(favorites.size() + (favorites.size() == 1 ? " favorite" : " favorites"));
+        favoritesLabel.setToolTipText(String.join(", ", favorites.stream().sorted().map(Team::fullName).toList()));
+    }
+
+    private void enterKey() {
+        JPasswordField field = new JPasswordField(28);
+        Object[] content = {"Enter your API Ninjas key for this session.", field};
+        if (JOptionPane.showConfirmDialog(this, content, "API key", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            client = new NbaApiClient(new String(field.getPassword()));
+            field.setText("");
+            reload();
+        }
+    }
+
+    private void moveWeek(int change) {
+        weekOffset = Math.max(0, Math.min(LAST_WEEK, weekOffset + change));
+        reload();
+    }
+
+    private void reload() {
+        if (worker != null) worker.cancel(true);
+        worker = null;
+        data = null;
+        LocalDate today = LocalDate.now(clock);
+        currentMonday = GameRecommender.mondayOf(today);
+        LocalDate monday = currentMonday.plusWeeks(weekOffset);
+        weekLabel.setText(DATE.format(monday) + " – " + DATE.format(monday.plusDays(6)));
+        previous.setEnabled(weekOffset > 0);
+        next.setEnabled(weekOffset < LAST_WEEK);
+        updateFavoriteLabel();
+        status.setText(" ");
+        refresh.setEnabled(true);
+        if (!client.hasKey()) {
+            showMessage("Select “API key…” to connect your free API Ninjas account.");
+            return;
+        }
+        showMessage("Loading NBA games…");
+        refresh.setEnabled(false);
+        NbaApiClient source = client;
+        worker = new SwingWorker<>() {
+            @Override protected WeekData doInBackground() throws Exception {
+                return WeekData.load(source, monday, today);
+            }
+
+            @Override protected void done() {
+                // Navigation can finish before the previous week's request returns.
+                if (worker != this || isCancelled()) return;
+                refresh.setEnabled(true);
+                try {
+                    data = get();
+                    renderGames();
+                } catch (ExecutionException e) {
+                    showMessage(e.getCause().getMessage());
+                    refresh.setText("Retry");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (CancellationException ignored) {
+                    // A newer request owns the view.
+                }
+            }
+        };
+        worker.execute();
+    }
+
+    private void showMessage(String text) {
+        rows.setRowCount(0);
+        message.setText(text);
+        cards.show(results, "message");
+    }
+
+    private void renderGames() {
+        rows.setRowCount(0);
+        var picks = GameRecommender.select(data.games(), data.standings(), favorites,
+                GameRecommender.DEFAULT_THRESHOLD, false, currentMonday.plusWeeks(weekOffset), clock.instant());
+        for (var pick : picks) {
+            Game game = pick.game();
+            rows.addRow(new Object[]{TIPOFF.format(game.tipoff().atZone(GameRecommender.GAME_ZONE)),
+                    teamText(game.away()), teamText(game.home()), pick.reason()});
+        }
+        if (picks.isEmpty()) {
+            showMessage(data.games().isEmpty() ? "No upcoming NBA games this week."
+                    : "No upcoming games match your teams and filters this week.");
+        } else {
+            cards.show(results, "table");
+        }
+        refresh.setText(data.warning().isEmpty() ? "Refresh" : "Retry");
+        status.setText(data.warning().isEmpty()
+                ? picks.size() + (picks.size() == 1 ? " game" : " games") + " · All times Eastern"
+                : data.warning());
+    }
+
+    private String teamText(Team team) {
+        Standing standing = data.standings().get(team);
+        return team.fullName() + (standing == null ? " (record unavailable)" : " (" + standing.recordText() + ")");
+    }
+}
