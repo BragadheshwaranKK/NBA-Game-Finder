@@ -85,6 +85,18 @@ class GameWindowTest {
         await(() -> table().getRowCount() == 1);
     }
 
+    @Test void thresholdAndShowAllRefilterWithoutFetchingAgain() throws Exception {
+        open(Set.of(Team.BOS));
+        await(() -> table().getRowCount() == 1);
+        int loaded = requests.get();
+        edt(() -> { components(window, JSpinner.class).get(0).setValue(9); return null; });
+        await(() -> visibleLabel("No upcoming games match your teams and filters this week."));
+        click("Show all games involving my teams");
+        await(() -> table().getRowCount() == 1);
+        assertEquals("Show all favorite-team games", edt(() -> table().getValueAt(0, 3)));
+        assertEquals(loaded, requests.get());
+    }
+
     @Test void bothFavoritesSurviveUnavailableStandings() throws Exception {
         failStandings.set(true);
         open(Set.of(Team.BOS, Team.LAL));

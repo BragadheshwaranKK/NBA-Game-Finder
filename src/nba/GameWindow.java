@@ -25,6 +25,9 @@ class GameWindow extends JFrame {
     private final JButton previous = new JButton("Previous week");
     private final JButton next = new JButton("Next week");
     private final JButton refresh = new JButton("Refresh");
+    private final JSpinner threshold = new JSpinner(new SpinnerNumberModel(
+            GameRecommender.DEFAULT_THRESHOLD, 0, 100, 1));
+    private final JCheckBox showAll = new JCheckBox("Show all games involving my teams");
     private final JLabel message = new JLabel("", SwingConstants.CENTER);
     private final DefaultTableModel rows = new DefaultTableModel(
             new String[]{"Tipoff (Eastern)", "Away team (W–L)", "Home team (W–L)", "Recommendation"}, 0) {
@@ -53,6 +56,7 @@ class GameWindow extends JFrame {
         controls.setLayout(new BoxLayout(controls, BoxLayout.Y_AXIS));
         controls.add(header());
         controls.add(weekNavigation());
+        controls.add(filterControls());
         page.add(controls, BorderLayout.NORTH);
 
         JTable table = new JTable(rows);
@@ -117,6 +121,24 @@ class GameWindow extends JFrame {
         buttons.add(next);
         row.add(buttons, BorderLayout.EAST);
         return row;
+    }
+
+    private JPanel filterControls() {
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 5));
+        JLabel label = new JLabel("Maximum win percentage gap (points)");
+        label.setLabelFor(threshold);
+        row.add(label);
+        row.add(threshold);
+        row.add(Box.createHorizontalStrut(12));
+        row.add(showAll);
+        threshold.addChangeListener(event -> filtersChanged());
+        showAll.addActionListener(event -> filtersChanged());
+        return row;
+    }
+
+    private void filtersChanged() {
+        threshold.setEnabled(!showAll.isSelected());
+        if (data != null) renderGames();
     }
 
     void open() {
@@ -212,7 +234,8 @@ class GameWindow extends JFrame {
     private void renderGames() {
         rows.setRowCount(0);
         var picks = GameRecommender.select(data.games(), data.standings(), favorites,
-                GameRecommender.DEFAULT_THRESHOLD, false, currentMonday.plusWeeks(weekOffset), clock.instant());
+                (Integer) threshold.getValue(), showAll.isSelected(),
+                currentMonday.plusWeeks(weekOffset), clock.instant());
         for (var pick : picks) {
             Game game = pick.game();
             rows.addRow(new Object[]{TIPOFF.format(game.tipoff().atZone(GameRecommender.GAME_ZONE)),
