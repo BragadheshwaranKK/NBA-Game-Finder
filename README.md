@@ -1,72 +1,81 @@
 # NBA Game Finder
 
-## Project Goal
+NBA Game Finder is a Java Swing desktop app for finding upcoming, competitive games involving your favorite NBA teams.
 
-NBA Game Finder is a Java application that helps basketball fans discover upcoming competitive games involving their favorite NBA teams. It uses current team records and NBA schedules to recommend games worth watching.
+## The Problem
 
-## MVP Scope
+A full NBA schedule includes dozens of games each week. This app helps fans choose which of their teams’ upcoming games to watch by comparing the opponents’ current records.
 
-- Select favorite NBA teams on first launch and edit them later.
-- Fetch NBA schedules and current team standings through an API.
-- Show recommended upcoming games for the current week, with navigation to future weeks.
-- Recommend a game involving at least one favorite team when the teams' winning percentages differ by no more than the selected threshold (10 percentage points by default).
-- Always recommend games when **both teams** are selected favorites, even if their records are different.
-- Let users adjust the competitiveness threshold or turn off the competitiveness filter to see **all games involving at least one selected team**.
-- Save favorite-team and filter preferences locally.
+## How It Works
 
-## Future Plans (V2.0+)
+Choose one or more of the 30 NBA teams on first launch. The home screen opens to the current Monday–Sunday week. Use **Next week** to look up to four weeks ahead or **Edit teams** to change favorites. Dates and tipoffs use US Eastern time.
 
-- Send notifications when recommended games are about to start.
-- Allow users to select their favorite NBA players and search for games where they play.
-- Let users bookmark games and build a personal watchlist.
+- A game needs at least one favorite and a future tipoff in the selected week.
+- With one favorite, the default maximum difference in winning percentage is **10 percentage points**, including exactly 10. Adjust the number to narrow or broaden the results.
+- Two favorites always qualify. **Show all games involving my teams** includes every upcoming matchup involving a favorite.
+- A missing or 0–0 record has no winning percentage. Both-favorites and Show All still work. If the standings request fails, the app shows the available matchups and offers **Retry**.
+- Records are season wins and losses. Results appear once per game, earliest first. Editing a filter or favorite reuses the loaded week.
 
-## Tech Stack
+![Student-created system flowchart for NBA Game Finder](docs/SystemDiagram.png)
 
-**Programming Language**
-- Java
+## Setup and run
 
-**Libraries and Tools**
-- Java Swing — graphical user interface
-- Java HttpClient — HTTP API requests
-- Gson — JSON parsing
-- VS Code — development and debugging
-- Git/GitHub — version control
+1. Install Git, a **JDK 17 or newer**, and **Apache Maven 3.9 or newer**. In a new terminal, run `java -version` and `mvn -version`. Maven should report a Java version of at least 17. [JDK downloads](https://adoptium.net/temurin/releases/) · [Maven installation](https://maven.apache.org/install.html)
+2. Get a free API Ninjas key for the current season’s games and standings. The desktop app uses the key for direct requests to API Ninjas. [NBA API and free key](https://api-ninjas.com/api/nba)
+3. In PowerShell, Terminal, or a shell with Git and Maven available, run the following commands. The first build downloads the dependencies.
 
-**Data Storage**
-- Local `.properties` file for favorite teams and filter settings
-- No database required for the MVP
+   ```sh
+   git clone https://github.com/BragadheshwaranKK/NBA-Game-Finder.git
+   cd NBA-Game-Finder
+   mvn clean verify
+   java -jar target/nba-game-finder.jar
+   ```
 
-**External Data Source**
-- API Ninjas NBA API (free tier), accessed with HTTP GET requests for schedules and standings
+4. Choose your teams, click **OK**, then click **API key…** and paste the key. The app keeps a key entered this way in memory until the window closes. If you already set the `API_NINJAS_KEY` environment variable before launching, the app reads it automatically.
 
-## Project Documentation
+Once built, the JAR includes Gson. To run a downloaded copy, open a terminal in its folder and run `java -jar nba-game-finder.jar` with Java 17 or later. The app requires a desktop display and internet access to retrieve games.
 
-- [Eisenhower Matrix](docs/eisenhower-matrix.md) ([completed PDF](docs/MVPEisenhower.pdf), uploaded)
-- System Flowchart (PNG): `docs/SystemDiagram.png` (upload your original export)
-- Editable flowchart source: `docs/SystemDiagram.drawio` (export the original from draw.io and upload)
+### Example input and output
 
-### System Flowchart
+Choose **Boston Celtics**, set the maximum gap to **10**, and leave Show All unchecked. In the automated test with illustrative standings, the window displays this row.
 
-![NBA Game Finder System Flowchart](docs/SystemDiagram.png)
+| Tipoff (Eastern) | Away team (W–L) | Home team (W–L) | Recommendation |
+| --- | --- | --- | --- |
+| Sun Dec 27, 4:00 PM | Boston Celtics (6–4) | Los Angeles Lakers (5–5) | 10.0 percentage points apart |
 
-## Project Structure
+Changing the gap to **9** hides the row. Selecting Show All brings it back. The app obtains the actual games and records when you load a week.
 
-- `src/` — Java source code (to be added during development)
-- `tests/` — tests (to be added during development)
-- `docs/` — planning documents and system diagram
+## Tech stack and storage
 
-## Development Plan
+- Java 17, Swing for the GUI, Java HttpClient for HTTPS, and Gson for JSON.
+- Maven builds an executable JAR and runs JUnit 5 tests. The project can be opened in VS Code.
+- API Ninjas provides the week’s schedule through `/v1/basketballgames` and current team records through `/v1/basketballstandings`. Requests use `league=nba`. Team IDs connect the two responses. [Basketball API reference](https://api-ninjas.com/api/basketball)
+- The app saves favorite team IDs, threshold, and Show All in `.nba-game-finder/preferences.properties` inside your user home folder. The file contains only these preferences.
 
-The work will follow separate Git commits for these milestones:
+## Testing
 
-1. Set up the Java project and Git repository.
-2. Create team and game classes.
-3. Implement and test recommendation logic.
-4. Connect to the NBA standings API.
-5. Connect to the NBA schedule API.
-6. Build the team-selection interface.
-7. Create the weekly recommended-games display.
-8. Add adjustable competitiveness settings.
-9. Save preferences and test the complete application.
+Run `mvn test` for the test suite. The tests run against a local HTTP server with controlled data and need no API key. Coverage includes the 10-point boundary, unrelated games, two favorites, missing records, unavailable services, saved preferences, and weeks spanning New Year. On a desktop, the suite also opens Swing windows to verify the table, filters, navigation, retry, and restart. Headless runs skip only the window tests. On Linux with Xvfb installed, use `xvfb-run -a mvn clean verify` to run all tests.
 
-> This repository is currently in the planning/setup phase; the application has not been implemented yet.
+## Roadmap
+
+- [x] Set up the Java project and Git repository.
+- [x] Model teams, season records, and scheduled matchups.
+- [x] Implement and test the recommendation rules.
+- [x] Retrieve NBA standings.
+- [x] Retrieve upcoming games and match them to team records.
+- [x] Select and edit favorite teams.
+- [x] Display games by week with future-week navigation.
+- [x] Adjust the threshold and toggle Show All.
+- [x] Save preferences and test the complete application.
+
+### Future plans
+
+- [ ] Send notifications before recommended games start.
+- [ ] Select favorite NBA players and find games where they play.
+- [ ] Bookmark games in a personal watchlist.
+
+## Project files
+
+- [Source](src/nba) and [tests](tests/nba)
+- [Eisenhower Matrix](docs/eisenhower-matrix.md) and [completed PDF](docs/MVPEisenhower.pdf)
+- [System diagram](docs/SystemDiagram.png) and [editable draw.io source](docs/SystemDiagram.drawio)
