@@ -44,6 +44,7 @@ class GameWindow extends JFrame {
     private NbaApiClient client;
     private SwingWorker<WeekData, Void> worker;
     private WeekData data;
+    private java.util.List<GameRecommender.Pick> displayed = java.util.List.of();
 
     GameWindow(AppSettings settings, PreferencesFile preferences, NbaApiClient client, Clock clock) {
         super("NBA Game Finder");
@@ -71,14 +72,46 @@ class GameWindow extends JFrame {
         table.getTableHeader().setReorderingAllowed(false);
         table.setShowVerticalLines(false);
         table.getColumnModel().getColumn(3).setPreferredWidth(140);
-        results.add(new JScrollPane(table), "table");
+        Watchlist watchlist = preferences.watchlist();
+        JButton saveGame = new JButton("Save to watchlist");
+        saveGame.setEnabled(false);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        table.getSelectionModel().addListSelectionListener(event -> saveGame.setEnabled(table.getSelectedRow() >= 0));
+        saveGame.addActionListener(event -> {
+            int row = table.getSelectedRow();
+            if (row < 0) return;
+            Game game = displayed.get(table.convertRowIndexToModel(row)).game();
+            try {
+                watchlist.save(game);
+                status.setText("Saved " + game.away().name() + " at " + game.home().name() + " to your watchlist.");
+            } catch (IOException e) {
+                status.setText("Could not save this game. Please try again.");
+            }
+        });
+        JPanel matches = new JPanel(new BorderLayout());
+        matches.add(new JScrollPane(table), BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actions.add(saveGame);
+        matches.add(actions, BorderLayout.SOUTH);
+        results.add(matches, "table");
         results.add(message, "message");
-        page.add(results, BorderLayout.CENTER);
+        JTabbedPane tabs = new JTabbedPane();
+        JPanel weekly = new JPanel(new BorderLayout());
+        weekly.add(results, BorderLayout.CENTER);
+        tabs.addTab("Weekly games", weekly);
+        WatchlistPanel saved = new WatchlistPanel(watchlist);
+        tabs.addTab("Watchlist", saved);
+        page.add(tabs, BorderLayout.CENTER);
         JPanel footer = new JPanel(new BorderLayout(10, 0));
         footer.add(status, BorderLayout.CENTER);
         refresh.addActionListener(event -> reload());
         footer.add(refresh, BorderLayout.EAST);
-        page.add(footer, BorderLayout.SOUTH);
+        weekly.add(footer, BorderLayout.SOUTH);
+        tabs.addChangeListener(event -> {
+            boolean viewingSaved = tabs.getSelectedComponent() == saved;
+            controls.setVisible(!viewingSaved);
+            if (viewingSaved) saved.reload();
+        });
         setSize(990, 560);
         setMinimumSize(new Dimension(780, 420));
         setLocationRelativeTo(null);
@@ -250,15 +283,15 @@ class GameWindow extends JFrame {
 
     private void renderGames() {
         rows.setRowCount(0);
-        var picks = GameRecommender.select(data.games(), data.standings(), favorites,
+        displayed = GameRecommender.select(data.games(), data.standings(), favorites,
                 (Integer) threshold.getValue(), showAll.isSelected(),
                 currentMonday.plusWeeks(weekOffset), clock.instant());
-        for (var pick : picks) {
+        for (var pick : displayed) {
             Game game = pick.game();
             rows.addRow(new Object[]{TIPOFF.format(game.tipoff().atZone(GameRecommender.GAME_ZONE)),
                     teamText(game.away()), teamText(game.home()), pick.reason()});
         }
-        if (picks.isEmpty()) {
+        if (displayed.isEmpty()) {
             showMessage(data.games().isEmpty() ? "No upcoming NBA games this week."
                     : "No upcoming games match your teams and filters this week.");
         } else {
@@ -266,7 +299,7 @@ class GameWindow extends JFrame {
         }
         refresh.setText(data.warning().isEmpty() ? "Refresh" : "Retry");
         status.setText(data.warning().isEmpty()
-                ? picks.size() + (picks.size() == 1 ? " game" : " games") + " · All times Eastern"
+                ? displayed.size() + (displayed.size() == 1 ? " game" : " games") + " · All times Eastern"
                 : data.warning());
     }
 
