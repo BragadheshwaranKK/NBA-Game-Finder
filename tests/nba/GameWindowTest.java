@@ -128,6 +128,30 @@ class GameWindowTest {
         assertTrue(edt(() -> visibleLabel("1 favorite")));
     }
 
+    @Test void bookmarksOnceAndReopensAndRemovesOffline() throws Exception {
+        open(Set.of(Team.BOS));
+        await(() -> table().getRowCount() == 1);
+        edt(() -> { table().setRowSelectionInterval(0, 0); return null; });
+        click("Save to watchlist");
+        click("Save to watchlist");
+        edt(() -> { window.dispose(); return null; });
+        failSchedule.set(true);
+        open(Set.of(Team.BOS));
+        edt(() -> {
+            components(window, JTabbedPane.class).get(0).setSelectedIndex(1);
+            JList<?> list = components(window, JList.class).get(0);
+            assertEquals(1, list.getModel().getSize());
+            Game saved = (Game) list.getModel().getElementAt(0);
+            assertEquals(Team.BOS, saved.away());
+            assertEquals(Team.LAL, saved.home());
+            list.setSelectedIndex(0);
+            return null;
+        });
+        click("Remove selected game");
+        await(() -> visibleLabel("No saved games. Select a weekly game to add it here."));
+        assertTrue(new PreferencesFile(directory.resolve("prefs.properties")).watchlist().games().isEmpty());
+    }
+
     void click(String text) throws Exception {
         edt(() -> {
             components(window, AbstractButton.class).stream().filter(b -> text.equals(b.getText()))
