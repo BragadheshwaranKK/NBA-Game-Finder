@@ -56,21 +56,12 @@ final class Watchlist {
         try (var channel = FileChannel.open(file.resolveSibling("watchlist.lock"),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE); var lock = channel.lock()) {
             Properties entries = read();
-            if (value == null) entries.remove(id);
-            else entries.setProperty(id, value);
-            Path temp = Files.createTempFile(file.getParent(), "watchlist-", ".tmp");
-            try {
-                try (var out = Files.newOutputStream(temp)) {
-                    entries.store(out, "NBA Game Finder watchlist");
-                }
-                try {
-                    Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (AtomicMoveNotSupportedException e) {
-                    Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-                }
-            } finally {
-                Files.deleteIfExists(temp);
+            if (value == null) {
+                entries.remove(id);
+            } else {
+                entries.setProperty(id, value);
             }
+            PropertiesStore.write(file, entries, "NBA Game Finder watchlist");
         }
     }
 }
