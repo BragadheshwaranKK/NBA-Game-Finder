@@ -33,7 +33,7 @@ class GameWindow extends JFrame {
     private final JCheckBox showAll = new JCheckBox("Show all games involving my teams");
     private final JLabel message = new JLabel("", SwingConstants.CENTER);
     private final DefaultTableModel rows = new DefaultTableModel(
-            new String[]{"Tipoff (Eastern)", "Away team (W–L)", "Home team (W–L)", "Recommendation"}, 0) {
+            new String[]{"Tipoff (Eastern)", "Away team (W-L)", "Home team (W-L)", "Recommendation"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
     private final CardLayout cards = new CardLayout();
@@ -141,7 +141,7 @@ class GameWindow extends JFrame {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         JButton edit = new JButton("Edit teams");
         edit.addActionListener(event -> editTeams());
-        JButton key = new JButton("API key…");
+        JButton key = new JButton("API key...");
         key.addActionListener(event -> enterKey());
         actions.add(favoritesLabel);
         actions.add(edit);
@@ -238,17 +238,17 @@ class GameWindow extends JFrame {
         LocalDate today = LocalDate.now(clock);
         currentMonday = GameRecommender.mondayOf(today);
         LocalDate monday = currentMonday.plusWeeks(weekOffset);
-        weekLabel.setText(DATE.format(monday) + " – " + DATE.format(monday.plusDays(6)));
+        weekLabel.setText(DATE.format(monday) + " - " + DATE.format(monday.plusDays(6)));
         previous.setEnabled(weekOffset > 0);
         next.setEnabled(weekOffset < LAST_WEEK);
         updateFavoriteLabel();
         status.setText(" ");
         refresh.setEnabled(true);
         if (!client.hasKey()) {
-            showMessage("Select “API key…” to connect your free API Ninjas account.");
+            showMessage("Select API key... to connect your free API Ninjas account.");
             return;
         }
-        showMessage("Loading NBA games…");
+        showMessage("Loading NBA games...");
         refresh.setEnabled(false);
         NbaApiClient source = client;
         worker = new SwingWorker<>() {
@@ -300,7 +300,7 @@ class GameWindow extends JFrame {
         }
         refresh.setText(data.warning().isEmpty() ? "Refresh" : "Retry");
         status.setText(data.warning().isEmpty()
-                ? displayed.size() + (displayed.size() == 1 ? " game" : " games") + " · All times Eastern"
+                ? displayed.size() + (displayed.size() == 1 ? " game" : " games") + " | All times Eastern"
                 : data.warning());
     }
 

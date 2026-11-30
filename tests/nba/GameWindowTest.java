@@ -72,7 +72,7 @@ class GameWindowTest {
         open(Set.of(Team.BOS));
         await(() -> table().getRowCount() == 1);
         assertEquals("Sun Dec 27, 4:00 PM", edt(() -> table().getValueAt(0, 0)));
-        assertEquals("Boston Celtics (6–4)", edt(() -> table().getValueAt(0, 1)));
+        assertEquals("Boston Celtics (6-4)", edt(() -> table().getValueAt(0, 1)));
         assertEquals("10.0 percentage points apart", edt(() -> table().getValueAt(0, 3)));
         click("Next week");
         await(() -> visibleLabel("No upcoming NBA games this week."));

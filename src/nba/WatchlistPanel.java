@@ -7,7 +7,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 final class WatchlistPanel extends JPanel {
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE MMM d, uuuu · h:mm a z", Locale.US)
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE MMM d, uuuu | h:mm a z", Locale.US)
             .withZone(GameRecommender.GAME_ZONE);
     private final Watchlist store;
     private final DefaultListModel<Game> model = new DefaultListModel<>();

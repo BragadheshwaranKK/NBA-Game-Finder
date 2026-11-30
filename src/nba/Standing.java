@@ -15,6 +15,6 @@ public record Standing(int wins, int losses) {
     }
 
     public String recordText() {
-        return wins + "–" + losses;
+        return wins + "-" + losses;
     }
 }
