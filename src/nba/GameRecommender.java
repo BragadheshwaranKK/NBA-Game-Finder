@@ -25,26 +25,31 @@ public final class GameRecommender {
         LocalDate nextMonday = monday.plusWeeks(1);
         for (Game game : schedule) {
             LocalDate date = game.tipoff().atZone(GAME_ZONE).toLocalDate();
-            boolean away = favorites.contains(game.away());
-            boolean home = favorites.contains(game.home());
-            if ((!away && !home) || !game.tipoff().isAfter(now)
+            boolean awayFavorite = favorites.contains(game.away());
+            boolean homeFavorite = favorites.contains(game.home());
+            if ((!awayFavorite && !homeFavorite) || !game.tipoff().isAfter(now)
                     || date.isBefore(monday) || !date.isBefore(nextMonday) || !seen.add(game.id())) {
                 continue;
             }
 
             String reason;
-            if (away && home) {
+            if (awayFavorite && homeFavorite) {
                 reason = "Both teams are favorites";
             } else if (showAll) {
                 reason = "Show all favorite-team games";
             } else {
-                Standing a = records.get(game.away());
-                Standing b = records.get(game.home());
-                if (a == null || b == null || a.winPercentage().isEmpty() || b.winPercentage().isEmpty()) {
+                Standing away = records.get(game.away());
+                Standing home = records.get(game.home());
+                if (away == null || home == null) {
                     continue;
                 }
-                double gap = Math.abs(a.winPercentage().getAsDouble() - b.winPercentage().getAsDouble());
-                // Two rounded binary divisions can put an exact threshold just above its integer value.
+                var awayPct = away.winPercentage();
+                var homePct = home.winPercentage();
+                if (awayPct.isEmpty() || homePct.isEmpty()) {
+                    continue;
+                }
+                double gap = Math.abs(awayPct.getAsDouble() - homePct.getAsDouble());
+                // Allow for rounding when the gap is exactly at the cutoff.
                 if (gap > threshold + 1e-10) {
                     continue;
                 }

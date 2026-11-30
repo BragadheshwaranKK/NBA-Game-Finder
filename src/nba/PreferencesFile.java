@@ -45,19 +45,6 @@ final class PreferencesFile {
                 .map(Team::id).collect(Collectors.joining(",")));
         properties.setProperty("threshold", Integer.toString(settings.threshold()));
         properties.setProperty("showAll", Boolean.toString(settings.showAll()));
-        Files.createDirectories(path.getParent());
-        Path temp = Files.createTempFile(path.getParent(), "prefs-", ".tmp");
-        try {
-            try (var out = Files.newOutputStream(temp)) {
-                properties.store(out, "NBA Game Finder");
-            }
-            try {
-                Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temp);
-        }
+        PropertiesStore.write(path, properties, "NBA Game Finder");
     }
 }

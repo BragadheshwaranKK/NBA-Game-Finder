@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
@@ -44,7 +45,7 @@ class GameWindow extends JFrame {
     private NbaApiClient client;
     private SwingWorker<WeekData, Void> worker;
     private WeekData data;
-    private java.util.List<GameRecommender.Pick> displayed = java.util.List.of();
+    private List<GameRecommender.Pick> displayed = List.of();
 
     GameWindow(AppSettings settings, PreferencesFile preferences, NbaApiClient client, Clock clock) {
         super("NBA Game Finder");
