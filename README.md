@@ -16,6 +16,8 @@ Choose one or more of the 30 NBA teams on first launch. The home screen opens to
 - A missing or 0–0 record has no winning percentage. Both-favorites and Show All still work. If the standings request fails, the app shows the available matchups and offers **Retry**.
 - Records are season wins and losses. Results appear once per game, earliest first. Editing a filter or favorite reuses the loaded week.
 
+Select a row under **Weekly games** and click **Save to watchlist**. Open **Watchlist** to see saved matchups by tipoff or remove a selected game. Bookmarks preserve the teams and tipoff as they were when saved and remain available offline after restarting. Saving the same game again updates its entry. The app stores bookmarks in `watchlist.properties` beside your preferences.
+
 ![Student-created system flowchart for NBA Game Finder](docs/SystemDiagram.png)
 
 ## Setup and run
@@ -67,12 +69,12 @@ Run `mvn test` for the test suite. The tests run against a local HTTP server wit
 - [x] Display games by week with future-week navigation.
 - [x] Adjust the threshold and toggle Show All.
 - [x] Save preferences and test the complete application.
+- [x] Bookmark games in a personal watchlist (Schedule feature).
 
 ### Future plans
 
 - [ ] Send notifications before recommended games start.
 - [ ] Select favorite NBA players and find games where they play.
-- [ ] Bookmark games in a personal watchlist.
 
 ## Project files
 

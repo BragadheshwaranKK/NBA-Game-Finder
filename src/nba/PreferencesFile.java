@@ -12,6 +12,10 @@ final class PreferencesFile {
         this.path = path.toAbsolutePath();
     }
 
+    Watchlist watchlist() {
+        return new Watchlist(path.resolveSibling("watchlist.properties"));
+    }
+
     AppSettings load() throws IOException {
         Properties properties = new Properties();
         try (var input = Files.newInputStream(path)) {
