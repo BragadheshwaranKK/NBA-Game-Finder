@@ -36,6 +36,8 @@ class GameWindow extends JFrame {
             new String[]{"Tipoff (Eastern)", "Away team (W-L)", "Home team (W-L)", "Recommendation"}, 0) {
         @Override public boolean isCellEditable(int row, int column) { return false; }
     };
+    private final JTable table = new JTable(rows);
+    private String selectionBeforeReload;
     private final CardLayout cards = new CardLayout();
     private final JPanel results = new JPanel(cards);
     private final JPanel controls = new JPanel();
@@ -67,7 +69,6 @@ class GameWindow extends JFrame {
         controls.add(filterControls());
         page.add(controls, BorderLayout.NORTH);
 
-        JTable table = new JTable(rows);
         table.setRowHeight(34);
         table.setFillsViewportHeight(true);
         table.getTableHeader().setReorderingAllowed(false);
@@ -231,7 +232,13 @@ class GameWindow extends JFrame {
         reload();
     }
 
+    private String selectedGameId() {
+        int row = table.getSelectedRow();
+        return row < 0 ? null : displayed.get(table.convertRowIndexToModel(row)).game().id();
+    }
+
     private void reload() {
+        if (data != null) selectionBeforeReload = selectedGameId();
         if (worker != null) worker.cancel(true);
         worker = null;
         data = null;
@@ -283,6 +290,8 @@ class GameWindow extends JFrame {
     }
 
     private void renderGames() {
+        String selectedId = selectionBeforeReload != null ? selectionBeforeReload : selectedGameId();
+        selectionBeforeReload = null;
         rows.setRowCount(0);
         displayed = GameRecommender.select(data.games(), data.standings(), favorites,
                 (Integer) threshold.getValue(), showAll.isSelected(),
@@ -291,6 +300,10 @@ class GameWindow extends JFrame {
             Game game = pick.game();
             rows.addRow(new Object[]{TIPOFF.format(game.tipoff().atZone(GameRecommender.GAME_ZONE)),
                     teamText(game.away()), teamText(game.home()), pick.reason()});
+            if (game.id().equals(selectedId)) {
+                int row = table.convertRowIndexToView(rows.getRowCount() - 1);
+                table.setRowSelectionInterval(row, row);
+            }
         }
         if (displayed.isEmpty()) {
             showMessage(data.games().isEmpty() ? "No upcoming NBA games this week."

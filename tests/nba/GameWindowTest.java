@@ -22,6 +22,7 @@ class GameWindowTest {
     final AtomicInteger requests = new AtomicInteger();
     final AtomicBoolean failSchedule = new AtomicBoolean();
     final AtomicBoolean failStandings = new AtomicBoolean();
+    final AtomicBoolean includeEarlierGame = new AtomicBoolean();
     final Clock sunday = Clock.fixed(Instant.parse("2026-12-27T17:00:00Z"), ZoneOffset.UTC);
     HttpServer server;
     GameWindow window;
@@ -41,6 +42,12 @@ class GameWindowTest {
                     [{"game_id":"fixture","start_time":"2026-12-27T21:00:00Z","status":"scheduled",
                       "away_team":{"team_id":"nba-bos"},"home_team":{"team_id":"nba-lal"}}]
                     """;
+            }
+            if (includeEarlierGame.get() && response.contains("\"fixture\"")) {
+                response = response.replace("[", """
+                        [{"game_id":"early","start_time":"2026-12-27T19:00:00Z","status":"scheduled",
+                          "away_team":{"team_id":"nba-bos"},"home_team":{"team_id":"nba-nyk"}},
+                        """);
             }
             byte[] bytes = response.getBytes(StandardCharsets.UTF_8);
             boolean failure = standings ? failStandings.get() : failSchedule.get();
@@ -78,6 +85,21 @@ class GameWindowTest {
         await(() -> visibleLabel("No upcoming NBA games this week."));
         click("Previous week");
         await(() -> table().getRowCount() == 1);
+    }
+
+    @Test void keepsSelectedGameWhenItsRowMoves() throws Exception {
+        includeEarlierGame.set(true);
+        open(Set.of(Team.BOS));
+        await(() -> table().getRowCount() == 1);
+        edt(() -> { table().setRowSelectionInterval(0, 0); return null; });
+        click("Show all games involving my teams");
+        assertEquals(1, edt(() -> table().getSelectedRow()));
+        click("Refresh");
+        await(() -> table().getRowCount() == 2);
+        assertEquals(1, edt(() -> table().getSelectedRow()));
+        click("Save to watchlist");
+        var saved = new PreferencesFile(directory.resolve("prefs.properties")).watchlist().games();
+        assertEquals("fixture", saved.get(0).id());
     }
 
     @Test void recoversFromOutageViaRetry() throws Exception {
